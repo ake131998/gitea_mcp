@@ -45,14 +45,19 @@
     "node": ">=24"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "zod": "^4.4.3"
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^26.1.1",
-    "@vitest/coverage-v8": "^4.1.10",
-    "tsx": "^4.23.1",
+    "@types/node": "^26.4.1",
+    "@vitest/coverage-v8": "^4.1.12",
+    "tsx": "^4.23.13",
     "typescript": "^7.0.2",
-    "vitest": "^4.1.7"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "fast-uri": "^3.1.9",
+    "@hono/node-server": "^2.1.6",
+    "body-parser": "^2.4.0"
   }
 }

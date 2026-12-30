@@ -18,6 +18,7 @@ const CLIENT_METHODS = [
   "listPullRequests", "getPullRequest", "createPullRequest", "updatePullRequest",
   "mergePullRequest", "isPullMerged", "listPullCommits", "listPullFiles",
   "listActionRuns", "getActionRun", "cancelActionRun", "rerunActionRun", "rerunActionRunFailedJobs",
+  "listWikiPages", "getWikiPage", "createWikiPage", "updateWikiPage", "deleteWikiPage", "listWikiRevisions",
 ] as const;
 
 type MockClient = Record<string, ReturnType<typeof vi.fn>>;
@@ -66,6 +67,15 @@ describe("server instructions (handshake guidance)", () => {
     expect(typeof instructions).toBe("string");
     expect(instructions).toContain("Resolve owner/repo FIRST");
     expect(instructions).toContain("IDs vs names");
+    // Host-binding wording (M19 reviewer follow-up): the bundled guidance
+    // must describe the post-M19 behavior — env token / bare config token
+    // are bound to the startup host, and an unconfigured start binds nothing.
+    expect(instructions).toContain("host-bound");
+    expect(instructions).toContain("no host is bound");
+    // Upload-confinement wording (audit F6): structured configs and
+    // credential-named files are rejected.
+    expect(instructions).toContain("structured configs");
+    expect(instructions).toContain("credential-named");
   });
 });
 
@@ -101,6 +111,16 @@ describe("enriched tool descriptions", () => {
     expect(d("list_action_runs").toLowerCase()).toContain("page");
     expect(d("cancel_action_run")).toContain("DESTRUCTIVE");
     expect(d("rerun_action_run").toLowerCase()).toContain("confirm");
+    // Issue #76: the two upload tools must carry the unified LOCAL-file /
+    // confirm-before-upload / confined-path / oversized-failure wording.
+    expect(d("create_issue_attachment")).toContain("LOCAL");
+    expect(d("create_issue_attachment")).toContain("confirm");
+    expect(d("create_issue_attachment")).toContain("GITEA_UPLOAD_ROOT");
+    expect(d("create_issue_attachment")).toContain("413/422");
+    expect(d("create_issue_comment_attachment")).toContain("LOCAL");
+    expect(d("create_issue_comment_attachment")).toContain("confirm");
+    expect(d("create_issue_comment_attachment")).toContain("same shape and rules");
+    expect(d("create_issue_comment_attachment")).toContain("413/422");
   });
 });
 

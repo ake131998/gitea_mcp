@@ -20,15 +20,22 @@
  */
 
 /** Where a candidate came from. Determines scheme ordering and priority. */
-export type CredentialSource = "gitea-config" | "env" | "credential-store";
+export type CredentialSource =
+  | "gitea-config"
+  | "gitlab-config"
+  | "env"
+  | "credential-store"
+  | "repo-url";
 
 /**
- * HTTP auth scheme. Both are sent via the `Authorization` header.
+ * HTTP auth scheme. All are sent via the `Authorization` header.
  * - `token` → `Authorization: token <PAT>` (Gitea's PAT/OAuth-token scheme)
  * - `basic` → `Authorization: Basic base64(<username>:<secret>)` (works for
  *   both account passwords and PATs when the username matches the owner)
+ * - `bearer` → `Authorization: Bearer <token>` (GitLab's documented
+ *   OAuth-compliant scheme for personal/project/group access tokens)
  */
-export type AuthScheme = "token" | "basic";
+export type AuthScheme = "token" | "basic" | "bearer";
 
 /**
  * A single candidate credential with its runtime state. The state fields
@@ -37,7 +44,11 @@ export type AuthScheme = "token" | "basic";
  */
 export interface CandidateCredential {
   source: CredentialSource;
-  /** Username from a credential-store URL. Undefined for config/env sources. */
+  /**
+   * Username from a credential-store URL, or from a `*_REPO_URL` userinfo
+   * (`undefined` only for the token-in-username shape). Undefined for
+   * config/env sources.
+   */
   username?: string;
   /** The secret value (PAT, password, or OAuth token). Never logged. */
   secret: string;
@@ -74,6 +85,12 @@ export interface CredentialDiscoveryResult {
   remote?: string;
   /** Candidates in priority order (highest priority first). */
   candidates: CandidateCredential[];
+  /**
+   * false when the git binary could not be used for credential discovery
+   * (missing / spawn failure / timeout) — only `GITEA_TOKEN` (or anonymous
+   * mode) remains. Surfaced by `gitea_status` as the fix guidance.
+   */
+  gitAvailable?: boolean;
 }
 
 /** A picked next attempt — the candidate index plus the scheme to apply. */
@@ -110,12 +127,28 @@ export function orderSchemesForCredentialStore(username?: string): AuthScheme[] 
  * username only happens for malformed credential-store entries; Gitea
  * rejects basic auth without a username, so the attempt will fail and the
  * state machine will advance).
+ *
+ * Rejects CR/LF/NUL control characters (audit F7): they would split or
+ * corrupt the `Authorization` header, and undici's invalid-header TypeError
+ * embeds the offending value in its message — which would carry the secret
+ * back to the MCP client through the SDK's error echoing. The rejection is
+ * checked here, the single header-building point, with a fixed message that
+ * never includes the offending value.
  */
 export function buildAuthHeader(candidate: CandidateCredential, scheme: AuthScheme): string {
+  if (/[\r\n\0]/.test(candidate.secret)) {
+    throw new Error("Credential rejected: the secret contains CR/LF/NUL control characters and cannot be sent in an Authorization header.");
+  }
   if (scheme === "basic") {
     const user = candidate.username ?? "oauth2";
+    if (/[\r\n\0]/.test(user)) {
+      throw new Error("Credential rejected: the username contains CR/LF/NUL control characters and cannot be sent in an Authorization header.");
+    }
     const encoded = Buffer.from(`${user}:${candidate.secret}`).toString("base64");
     return `Basic ${encoded}`;
+  }
+  if (scheme === "bearer") {
+    return `Bearer ${candidate.secret}`;
   }
   return `token ${candidate.secret}`;
 }
